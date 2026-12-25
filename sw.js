@@ -1,4 +1,4 @@
-const CACHE_NAME = 'foley-mystery-v1';
+const CACHE_NAME = 'foley-mystery-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -29,6 +29,23 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  // MP3 音效採快取優先（省流量、秒播），核心程式碼採網路優先（確保即時更新）
+  if (url.pathname.endsWith('.mp3')) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(event.request)

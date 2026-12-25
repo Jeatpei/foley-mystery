@@ -1,9 +1,9 @@
-// 盲聽擬音劇場（Foley Mystery）主控程式
+// 盲聽擬音劇場 v2（Foley Mystery）主控程式 — 36 種正版 foleykit 擬音 × 40 題庫 ＋ 無限隨機混音出題
 
-import { FOLEY_CATALOG, FOLEY_BY_ID, foleyEngine } from './foleyEngine.js';
-import { CATEGORIES, SCENARIOS } from '../data/scenarios.js';
+import { FOLEY_CATEGORIES, FOLEY_CATALOG, FOLEY_BY_ID, foleyEngine } from './foleyEngine.js';
+import { CATEGORIES, SCENARIOS, generateRandomScenario } from '../data/scenarios.js';
 
-const STORAGE_KEY = 'foley_mystery_v1';
+const STORAGE_KEY = 'foley_mystery_v2';
 
 function loadSaved() {
   const defaults = {
@@ -39,12 +39,12 @@ function persist() {
   } catch {}
 }
 
-// 執行期 UI 狀態
 const ui = {
   activeTab: 'guess',
   category: 'all',
-  playStyle: 'quiz', // 'quiz' | 'host'
+  playStyle: 'quiz',
   scenarioIdx: 0,
+  adHocScenario: null, // 若使用者按「🎲 無限隨機混音題」，存放即時生成的隨機劇本
   shuffledOrder: [0, 1, 2, 3],
   wrongPicked: new Set(),
   revealed: false,
@@ -52,12 +52,14 @@ const ui = {
   playingStepIdx: -1,
   isPlaying: false,
 
-  // 導演台草稿
+  // 導演台＆擬音墊分類篩選
+  dirSoundCat: 'all',
+  padSoundCat: 'all',
   directorBg: 'rain',
   directorEvents: [
-    { id: 'step_run', gapBefore: 0.2 },
-    { id: 'knock_wood', gapBefore: 0.15 },
-    { id: 'door_creak', gapBefore: 0.15 }
+    { id: 'alarm_clock', gapBefore: 0.1 },
+    { id: 'step_stairs', gapBefore: 0.15 },
+    { id: 'door_slam', gapBefore: 0.15 }
   ]
 };
 
@@ -82,6 +84,7 @@ const els = {
   waveCanvas: $('#wave-canvas'),
   btnPlayScene: $('#btn-play-scene'),
   btnStopScene: $('#btn-stop-scene'),
+  btnInfiniteRandom: $('#btn-infinite-random'),
   btnRandomScene: $('#btn-random-scene'),
   btnNextScene: $('#btn-next-scene'),
   clueStrip: $('#clue-strip'),
@@ -89,10 +92,12 @@ const els = {
   quizArea: $('#quiz-area'),
   choiceGrid: $('#choice-grid'),
   hostArea: $('#host-area'),
+  hostPromptText: $('#host-prompt-text'),
   btnHostReveal: $('#btn-host-reveal'),
   scoreboardBar: $('#scoreboard-bar'),
 
   // Director
+  dirCatPills: $('#dir-cat-pills'),
   dirPalette: $('#director-sound-palette'),
   dirTimeline: $('#director-timeline'),
   dirBgSelect: $('#dir-bg-select'),
@@ -104,6 +109,7 @@ const els = {
 
   // Pads
   padWaveCanvas: $('#pad-wave-canvas'),
+  padCatPills: $('#pad-cat-pills'),
   sliderReverb: $('#slider-reverb'),
   sliderPitch: $('#slider-pitch'),
   valReverb: $('#val-reverb'),
@@ -126,7 +132,7 @@ function showToast(msg) {
   els.toast.textContent = msg;
   els.toast.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2500);
+  toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2600);
 }
 
 function getAllScenarios() {
@@ -140,6 +146,7 @@ function getFilteredScenarios() {
 }
 
 function getCurrentScenario() {
+  if (ui.adHocScenario) return ui.adHocScenario;
   const list = getFilteredScenarios();
   if (!list.length) return SCENARIOS[0];
   if (ui.scenarioIdx >= list.length) ui.scenarioIdx = 0;
@@ -153,6 +160,13 @@ function shuffleOrder(len) {
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
+}
+
+function preloadCurrentScenario() {
+  const sc = getCurrentScenario();
+  const ids = sc.events.map((e) => e.id);
+  if (sc.bg && sc.bg !== 'none') ids.push(sc.bg);
+  foleyEngine.preloadIds(ids);
 }
 
 function resetQuestionState() {
@@ -201,7 +215,8 @@ function switchTab(tabId) {
 }
 
 function renderCategories() {
-  const cats = [...CATEGORIES];
+  const totalCount = getAllScenarios().length;
+  const cats = CATEGORIES.map((c) => (c.id === 'all' ? { ...c, label: `🎭 全部劇本 (${totalCount})` } : c));
   if (saved.customScenarios.length > 0) {
     cats.push({ id: 'custom', label: `✨ 我的自訂 (${saved.customScenarios.length})` });
   }
@@ -209,9 +224,10 @@ function renderCategories() {
   cats.forEach((c) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `cat-pill${ui.category === c.id ? ' active' : ''}`;
+    btn.className = `cat-pill${!ui.adHocScenario && ui.category === c.id ? ' active' : ''}`;
     btn.textContent = c.label;
     btn.addEventListener('click', () => {
+      ui.adHocScenario = null;
       ui.category = c.id;
       ui.scenarioIdx = 0;
       resetQuestionState();
@@ -228,14 +244,20 @@ function renderCategories() {
 function renderGuessPanel() {
   const list = getFilteredScenarios();
   const sc = getCurrentScenario();
+  const isRandomMode = Boolean(ui.adHocScenario);
   const idxNum = ui.scenarioIdx + 1;
 
-  els.stageCounter.textContent = `第 ${idxNum} / ${list.length} 題・${sc.difficulty || '⭐ 自訂'}`;
+  els.stageCounter.textContent = isRandomMode
+    ? '🎲 無限隨機混音模式（36 種正版擬音即時亂數組合）'
+    : `第 ${idxNum} / ${list.length} 題・${sc.difficulty || '⭐ 自訂'}`;
+
   els.stageTitle.textContent = ui.revealed
     ? `🎬 謎底揭曉：${sc.title}`
-    : `🕶️ 盲聽劇本 #${idxNum}（先按播放，再猜發生什麼事！）`;
+    : isRandomMode
+      ? '🎲 無限隨機盲聽劇本（大家聽完自由腦洞大開！）'
+      : `🕶️ 盲聽劇本 #${idxNum}（先按播放，再猜發生什麼事！）`;
 
-  // 逐軌線索區：未揭曉時隱藏音效名稱，只顯示「🔊 線索 #1 / #2 / #3」；點一下可單獨重播拆解！
+  // 逐軌線索區
   els.clueStrip.innerHTML = '';
   const lead = document.createElement('span');
   lead.style.cssText = 'font-size:0.78rem;font-weight:800;color:var(--ink-muted);';
@@ -248,13 +270,13 @@ function renderGuessPanel() {
     bgBtn.type = 'button';
     bgBtn.className = 'clue-chip bg-chip';
     bgBtn.textContent = ui.revealed && bgMeta ? `背景：${bgMeta.emoji} ${bgMeta.name}` : '🔊 背景環境音';
-    bgBtn.addEventListener('click', () => {
+    bgBtn.addEventListener('click', async () => {
       foleyEngine.stopAll();
       setOnAir(true, 'PLAYING 單聽背景音');
-      const d = foleyEngine.play(sc.bg, { durationOverride: 2.2, volume: 0.75 });
+      const d = await foleyEngine.play(sc.bg, { durationOverride: 2.5, volume: 0.72, loop: true });
       setTimeout(() => {
         if (!foleyEngine.isSequencePlaying) setOnAir(false, 'STANDBY 待命');
-      }, Math.round(d * 1000));
+      }, Math.round((d || 2.5) * 1000));
     });
     els.clueStrip.appendChild(bgBtn);
   }
@@ -268,19 +290,19 @@ function renderGuessPanel() {
     btn.textContent = ui.revealed && meta
       ? `${idx + 1}. ${meta.emoji} ${meta.name}`
       : `🔊 線索 #${idx + 1}`;
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       foleyEngine.stopAll();
       ui.playingStepIdx = idx;
       renderClueHighlight();
       setOnAir(true, `PLAYING 單聽線索 #${idx + 1}`);
-      const d = foleyEngine.play(ev.id);
+      const d = await foleyEngine.play(ev.id);
       setTimeout(() => {
         if (!foleyEngine.isSequencePlaying) {
           ui.playingStepIdx = -1;
           renderClueHighlight();
           setOnAir(false, 'STANDBY 待命');
         }
-      }, Math.round(d * 1000));
+      }, Math.round((d || 1.8) * 1000));
     });
     els.clueStrip.appendChild(btn);
   });
@@ -289,29 +311,33 @@ function renderGuessPanel() {
   if (ui.revealed) {
     els.feedbackBox.hidden = false;
     els.feedbackBox.className = `feedback-box ${ui.solved ? 'correct' : 'reveal'}`;
-    const answerLine = sc.options ? sc.options[sc.ans] : sc.revealText;
+    const answerLine = sc.options ? sc.options[sc.ans] : sc.title;
     els.feedbackBox.innerHTML = `
-      <div style="font-size:1.02rem;margin-bottom:4px;">${ui.solved ? '🎉 太神啦！聽力滿分猜中了！' : '🎬 謎底正式揭曉！'}</div>
+      <div style="font-size:1.02rem;margin-bottom:4px;">${ui.solved ? '🎉 太神啦！金耳朵聽力滿分猜中了！' : '🎬 謎底與真實聲軌正式揭曉！'}</div>
       <div style="color:#FFFDF9;margin-bottom:4px;">👉 <strong>${escapeHtml(answerLine)}</strong></div>
-      <div style="font-size:0.86rem;opacity:0.9;">${escapeHtml(sc.revealText || '')}</div>
+      <div style="font-size:0.86rem;opacity:0.92;">${escapeHtml(sc.revealText || '')}</div>
     `;
   } else if (ui.wrongPicked.size > 0) {
     els.feedbackBox.hidden = false;
     els.feedbackBox.className = 'feedback-box wrong';
     els.feedbackBox.innerHTML = `
-      <div>🤣 哈哈猜錯第 ${ui.wrongPicked.size} 次！先別放棄，越猜越有趣：</div>
-      <div style="margin-top:4px;font-weight:700;">💡 ${escapeHtml(sc.wrongHint || '再按上方「🔊 線索 #1 / #2」單獨偷聽看看！')}</div>
+      <div>🤣 哈哈猜錯第 ${ui.wrongPicked.size} 次！越歪樓越好笑，再聽一次線索：</div>
+      <div style="margin-top:4px;font-weight:700;">💡 ${escapeHtml(sc.wrongHint || '點上方「🔊 線索 #1 / #2」單獨偷聽看看！')}</div>
     `;
   } else {
     els.feedbackBox.hidden = true;
   }
 
-  // 模式顯示切換：若此題為自訂題（沒有 4 選項）或使用者選「主持人盲猜」，顯示黑幕模式
   const hasQuizOptions = Array.isArray(sc.options) && sc.options.length >= 2;
   const showQuiz = ui.playStyle === 'quiz' && hasQuizOptions;
 
   els.quizArea.hidden = !showQuiz;
   els.hostArea.hidden = showQuiz || ui.revealed;
+  if (els.hostPromptText) {
+    els.hostPromptText.textContent = isRandomMode
+      ? '🎲 隨機抽出 4 段正版擬音！聽完請大家輪流編出最爆笑合理的故事，最後揭曉到底是哪 4 個聲音！'
+      : '答案已鎖在黑幕後面！先播聲音讓大家自由喊出「剛才發生什麼事？」';
+  }
 
   if (showQuiz) {
     const letters = ['A', 'B', 'C', 'D'];
@@ -346,11 +372,11 @@ function renderClueHighlight() {
   });
 }
 
-function playCurrentScenario() {
+async function playCurrentScenario() {
   const sc = getCurrentScenario();
   ui.playingStepIdx = -1;
-  setOnAir(true, 'ON AIR 盲聽播放中…');
-  foleyEngine.playSequence(
+  setOnAir(true, 'ON AIR 載入正版擬音並播放中…');
+  await foleyEngine.playSequence(
     { bg: sc.bg, events: sc.events },
     {
       onStepStart: (stepIdx) => {
@@ -428,22 +454,43 @@ function renderScoreboard() {
 }
 
 // =========================================================
-// TAB 2: Foley Director Studio (自編聲音劇本出題)
+// TAB 2: Foley Director Studio (36 種擬音自編劇本)
 // =========================================================
+function renderSoundCatPills(container, activeCat, onPick) {
+  if (!container) return;
+  container.innerHTML = '';
+  FOLEY_CATEGORIES.forEach((c) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `cat-pill${activeCat === c.id ? ' active' : ''}`;
+    btn.textContent = c.label;
+    btn.addEventListener('click', () => onPick(c.id));
+    container.appendChild(btn);
+  });
+}
+
 function renderDirectorPanel() {
   els.dirBgSelect.value = ui.directorBg;
 
-  // 16 種擬音挑選板
+  renderSoundCatPills(els.dirCatPills, ui.dirSoundCat, (cat) => {
+    ui.dirSoundCat = cat;
+    renderDirectorPanel();
+  });
+
+  const filtered = ui.dirSoundCat === 'all'
+    ? FOLEY_CATALOG
+    : FOLEY_CATALOG.filter((f) => f.cat === ui.dirSoundCat);
+
   els.dirPalette.innerHTML = '';
-  FOLEY_CATALOG.forEach((item) => {
+  filtered.forEach((item) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'mini-sound-btn';
     btn.dataset.addSound = item.id;
     btn.innerHTML = `
-      <div style="font-size:1.3rem;">${item.emoji}</div>
+      <div style="font-size:1.25rem;">${item.emoji}</div>
       <div style="margin-top:3px;">${item.name}</div>
-      <div style="font-size:0.72rem;color:var(--ink-muted);font-weight:600;">${item.cat}</div>
+      <div style="font-size:0.71rem;color:var(--ink-muted);font-weight:600;">${item.cat}</div>
     `;
     btn.addEventListener('click', () => {
       foleyEngine.play(item.id);
@@ -451,7 +498,7 @@ function renderDirectorPanel() {
         showToast('每段劇本最多 6 個聲音線索喔（可先刪除再新增）');
         return;
       }
-      ui.directorEvents.push({ id: item.id, gapBefore: 0.18 });
+      ui.directorEvents.push({ id: item.id, gapBefore: 0.16 });
       renderDirectorTimeline();
       showToast(`已加入「${item.emoji} ${item.name}」到劇本！`);
     });
@@ -464,7 +511,7 @@ function renderDirectorPanel() {
 function renderDirectorTimeline() {
   els.dirTimeline.innerHTML = '';
   if (ui.directorEvents.length === 0) {
-    els.dirTimeline.innerHTML = '<div style="text-align:center;color:var(--ink-muted);font-size:0.84rem;padding:24px 8px;">點左側任意聲音按鈕，把 2～6 個聲音排成一段爆笑故事！</div>';
+    els.dirTimeline.innerHTML = '<div style="text-align:center;color:var(--ink-muted);font-size:0.84rem;padding:24px 8px;">點左側任意聲音按鈕，把 2～6 個正版擬音排成一段爆笑故事！</div>';
     return;
   }
 
@@ -520,7 +567,7 @@ function saveDirectorScenario() {
   const newSc = {
     id: `custom_${Date.now()}`,
     cat: 'custom',
-    title: ans.slice(0, 16) + (ans.length > 16 ? '…' : ''),
+    title: ans.slice(0, 18) + (ans.length > 18 ? '…' : ''),
     difficulty: '✨ 自訂劇本',
     bg: ui.directorBg,
     events: ui.directorEvents.map((e) => ({ ...e })),
@@ -537,11 +584,20 @@ function saveDirectorScenario() {
 }
 
 // =========================================================
-// TAB 3: 16-Pad Live Foley Studio
+// TAB 3: 36-Pad Live Foley Studio
 // =========================================================
 function renderPadsPanel() {
+  renderSoundCatPills(els.padCatPills, ui.padSoundCat, (cat) => {
+    ui.padSoundCat = cat;
+    renderPadsPanel();
+  });
+
+  const filtered = ui.padSoundCat === 'all'
+    ? FOLEY_CATALOG
+    : FOLEY_CATALOG.filter((f) => f.cat === ui.padSoundCat);
+
   els.padGrid.innerHTML = '';
-  FOLEY_CATALOG.forEach((item) => {
+  filtered.forEach((item) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'foley-pad';
@@ -588,7 +644,6 @@ function drawOscilloscope(canvas, accentColor) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  // 背景微弱刻度中線
   ctx.strokeStyle = 'rgba(244, 185, 66, 0.16)';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -619,7 +674,6 @@ function drawOscilloscope(canvas, accentColor) {
     ctx.lineWidth = 2.6;
     ctx.stroke();
   } else {
-    // 待機呼吸微波形
     for (let x = 0; x <= w; x += 6) {
       const y = h / 2 + Math.sin(x * 0.025 + idlePhase) * 4.5 * Math.sin((x / w) * Math.PI);
       if (x === 0) ctx.moveTo(x, y);
@@ -674,13 +728,17 @@ function bindEvents() {
   });
 
   els.btnNextScene.addEventListener('click', () => {
+    ui.adHocScenario = null;
     const list = getFilteredScenarios();
     ui.scenarioIdx = (ui.scenarioIdx + 1) % Math.max(list.length, 1);
     resetQuestionState();
+    renderCategories();
     renderGuessPanel();
+    preloadCurrentScenario();
   });
 
   els.btnRandomScene.addEventListener('click', () => {
+    ui.adHocScenario = null;
     const list = getFilteredScenarios();
     if (list.length > 1) {
       let next = ui.scenarioIdx;
@@ -690,7 +748,17 @@ function bindEvents() {
       ui.scenarioIdx = next;
     }
     resetQuestionState();
+    renderCategories();
     renderGuessPanel();
+    playCurrentScenario();
+  });
+
+  els.btnInfiniteRandom.addEventListener('click', () => {
+    ui.adHocScenario = generateRandomScenario(FOLEY_CATALOG, 4);
+    resetQuestionState();
+    renderCategories();
+    renderGuessPanel();
+    showToast('🎲 已從 36 種正版擬音即時混出全新盲聽題！');
     playCurrentScenario();
   });
 
@@ -717,7 +785,7 @@ function bindEvents() {
       return;
     }
     foleyEngine.playSequence({ bg: ui.directorBg, events: ui.directorEvents });
-    showToast('▶️ 正在試聽自編聲音劇本…');
+    showToast('▶️ 正在試聽自編正版擬音劇本…');
   });
 
   els.btnDirBlindPlay.addEventListener('click', openDirectorBlindModal);
@@ -779,7 +847,6 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-// Register offline PWA Service Worker
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

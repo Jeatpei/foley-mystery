@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>盲聽擬音劇場｜Foley Mystery — 純程式運算聲音猜謎遊戲</title>
-  <meta name="description" content="靈感源自 foleykit 的純程式即時運算擬音盲猜遊戲：免 MP3、零版權、離線接藍牙喇叭即可玩！含 18 道盲聽劇本、擬音導演自編出題台與 16 鍵現場配音墊。" />
+  <title>盲聽擬音劇場 v2｜Foley Mystery — 正版 foleykit 36 擬音 × 40 劇本＋無限出題</title>
+  <meta name="description" content="由正版開源 rudqlsdla/foleykit CC0 引擎高精度合成 36 種超真實擬音！內建 40 道爆笑盲聽劇本＋無限隨機腦洞出題機＋擬音導演台＋36 鍵配音墊，離線接藍牙喇叭就能開玩！" />
   <meta name="theme-color" content="#14131B" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
@@ -18,8 +18,8 @@
       <div class="brand">
         <img src="./icons/icon-192.png" alt="盲聽擬音劇場圖示" class="brand-icon" />
         <div class="brand-text">
-          <h1>盲聽擬音劇場｜Foley Mystery</h1>
-          <p class="brand-sub">純程式碼即時「算」出擬音・零 MP3 離線運作・越猜錯越爆笑！</p>
+          <h1>盲聽擬音劇場 v2｜Foley Mystery</h1>
+          <p class="brand-sub">正版 foleykit CC0 36 種真實擬音・40 道原創劇本＋無限隨機腦洞出題！</p>
         </div>
       </div>
       <div class="top-actions">
@@ -37,12 +37,12 @@
         <span>🎬</span><span>擬音導演台</span>
       </button>
       <button type="button" class="mode-tab" data-tab="pads" role="tab" aria-selected="false">
-        <span>🎹</span><span>16鍵擬音墊</span>
+        <span>🎹</span><span>36鍵擬音墊</span>
       </button>
     </nav>
 
     <!-- =====================================================
-         TAB 1: 盲聽猜劇情 (核心玩法：四選一 / 主持人盲猜)
+         TAB 1: 盲聽猜劇情 (40 精選劇本 ＋ 無限隨機腦洞題)
          ===================================================== -->
     <main id="panel-guess" class="panel active" role="tabpanel">
       <section class="card">
@@ -58,8 +58,8 @@
         <div class="stage-box">
           <div class="stage-top">
             <div>
-              <span id="stage-counter" style="font-size:0.8rem;font-weight:800;color:var(--amber);">第 1 / 18 題・⭐ 入門</span>
-              <h2 id="stage-title" style="margin:3px 0 0;font-size:1.18rem;">盲聽劇本 #1（聆聽中…猜猜發生什麼事！）</h2>
+              <span id="stage-counter" style="font-size:0.8rem;font-weight:800;color:var(--amber);">第 1 / 40 題・⭐ 入門</span>
+              <h2 id="stage-title" style="margin:3px 0 0;font-size:1.18rem;">🕶️ 盲聽劇本 #1（先按播放，再猜發生什麼事！）</h2>
             </div>
             <div class="on-air-badge" id="on-air-badge">
               <span class="on-air-dot"></span>
@@ -68,7 +68,7 @@
           </div>
 
           <div class="wave-wrap">
-            <canvas id="wave-canvas" aria-label="即時程式合成聲波波形"></canvas>
+            <canvas id="wave-canvas" aria-label="即時正版 foleykit 聲波波形"></canvas>
           </div>
 
           <div class="stage-controls">
@@ -77,12 +77,13 @@
               <button type="button" class="btn btn-sm" id="btn-stop-scene">⏹️ 停止</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-sm" id="btn-random-scene">🔀 隨機抽題</button>
+              <button type="button" class="btn btn-crimson btn-sm" id="btn-infinite-random">🎲 無限隨機混音題</button>
+              <button type="button" class="btn btn-sm" id="btn-random-scene">🔀 隨機抽劇本</button>
               <button type="button" class="btn btn-teal btn-sm" id="btn-next-scene">⏭️ 下一題</button>
             </div>
           </div>
 
-          <!-- 逐軌聲音線索區（猜錯時點任一顆單獨重播拆解！） -->
+          <!-- 逐軌聲音線索區（點任一顆單獨偷聽該聲軌！） -->
           <div class="clue-strip" id="clue-strip"></div>
         </div>
 
@@ -94,14 +95,14 @@
           <div class="choice-grid" id="choice-grid"></div>
         </div>
 
-        <!-- 模式 B：主持人盲猜（隱藏選項，自由腦洞大開） -->
+        <!-- 模式 B：主持人盲猜 / 無限隨機腦洞大賽 -->
         <div id="host-area" class="host-curtain" hidden>
           <div style="font-size:1.6rem;margin-bottom:6px;">🕶️</div>
           <div id="host-prompt-text" style="font-size:1rem;font-weight:900;margin-bottom:6px;">
             答案已鎖在黑幕後面！先播聲音讓大家自由喊出「剛才發生什麼事？」
           </div>
           <p class="card-sub" style="margin-bottom:14px;">
-            猜不出來沒關係！可以點上方「🔊 線索 #1 / #2 / #3」逐段重播討論，越歪樓越爆笑！
+            可以點上方「🔊 線索 #1 / #2 / #3 / #4」逐段單聽討論，猜錯越離譜全場越爆笑！
           </p>
           <button type="button" class="btn btn-amber" id="btn-host-reveal">🎬 揭曉爆笑謎底＆拆解聲軌</button>
         </div>
@@ -112,18 +113,19 @@
     </main>
 
     <!-- =====================================================
-         TAB 2: 擬音導演台 (自編聲音時間軸出題考大家)
+         TAB 2: 擬音導演台 (36 種正版擬音自編劇本出題)
          ===================================================== -->
     <section id="panel-director" class="panel" role="tabpanel">
       <div class="director-layout">
-        <!-- 左：挑選 16 種程式擬音加入時間軸 -->
+        <!-- 左：挑選 36 種正版 foleykit 擬音加入時間軸 -->
         <section class="card">
           <div class="card-head">
             <div>
-              <h2>🎬 挑選程式擬音加入劇本</h2>
+              <h2>🎬 挑選 36 種正版擬音加入劇本</h2>
               <p class="card-sub">點一下立刻試聽並加入右側時間軸（最多串接 6 段聲音！）</p>
             </div>
           </div>
+          <div class="pill-group" id="dir-cat-pills" style="margin-bottom:10px;"></div>
           <div class="mini-sound-grid" id="director-sound-palette"></div>
         </section>
 
@@ -141,9 +143,11 @@
             <label for="dir-bg-select">🌧️ 背景環境音（全程鋪底）</label>
             <select id="dir-bg-select">
               <option value="none">無背景音（安靜空間）</option>
-              <option value="rain">🌧️ 細雨滴答鋪底</option>
-              <option value="wind">🌬️ 強風呼嘯鋪底</option>
-              <option value="thunder">⛈️ 暴雨轟雷鋪底</option>
+              <option value="rain">🌧️ 傾盆大雨鋪底</option>
+              <option value="wind">🌬️ 呼嘯強風鋪底</option>
+              <option value="thunder">⛈️ 暴雨炸雷鋪底</option>
+              <option value="fire">🔥 營火劈啪鋪底</option>
+              <option value="ocean">🌊 海浪拍岸鋪底</option>
             </select>
           </div>
 
@@ -151,7 +155,7 @@
 
           <div class="field">
             <label for="dir-answer-input">🤫 設定好你的神祕謎底（盲聽時會藏起來！）</label>
-            <input type="text" id="dir-answer-input" maxlength="80" placeholder="例如：體育老師偷吃點心結果湯匙掉地上被發現！" />
+            <input type="text" id="dir-answer-input" maxlength="80" placeholder="例如：半夜偷熱泡麵打翻鍋蓋，被家裡狗狗抓包！" />
           </div>
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -164,14 +168,14 @@
     </section>
 
     <!-- =====================================================
-         TAB 3: 16 鍵即時運算擬音墊 (現場配音／說故事神器)
+         TAB 3: 36 鍵正版 Foley 擬音打擊墊
          ===================================================== -->
     <section id="panel-pads" class="panel" role="tabpanel">
       <section class="card">
         <div class="card-head">
           <div>
-            <h2>🎹 16 鍵即時運算 Foley 擬音台</h2>
-            <p class="card-sub">全部由數學波形與物理模型即時合成，調整下方「空間回音」與「材質硬度」聽聽看變化！</p>
+            <h2>🎹 36 鍵正版 foleykit 擬音打擊墊</h2>
+            <p class="card-sub">全數由開源 CC0 foleykit 物理模型高精度合成，支援即時空間回音與語速變調，接藍牙喇叭立刻幫演戲說故事配音！</p>
           </div>
         </div>
 
@@ -183,19 +187,20 @@
           <div class="dsp-box">
             <div style="display:flex;justify-content:space-between;font-size:0.84rem;font-weight:800;">
               <span>🏟️ 空間殘響（小房間 ↔ 體育館回音）</span>
-              <span id="val-reverb" style="color:var(--amber);font-family:var(--font-num);">24%</span>
+              <span id="val-reverb" style="color:var(--amber);font-family:var(--font-num);">16%</span>
             </div>
-            <input type="range" id="slider-reverb" min="0" max="75" value="24" />
+            <input type="range" id="slider-reverb" min="0" max="75" value="16" />
           </div>
           <div class="dsp-box">
             <div style="display:flex;justify-content:space-between;font-size:0.84rem;font-weight:800;">
-              <span>🎚️ 材質硬度／音高（低沉軟 ↔ 清脆硬）</span>
+              <span>🎚️ 播放變調／速度（低沉慢 ↔ 清脆快）</span>
               <span id="val-pitch" style="color:var(--teal);font-family:var(--font-num);">1.00x</span>
             </div>
-            <input type="range" id="slider-pitch" min="72" max="135" value="100" />
+            <input type="range" id="slider-pitch" min="75" max="135" value="100" />
           </div>
         </div>
 
+        <div class="pill-group" id="pad-cat-pills" style="margin-bottom:12px;"></div>
         <div class="pad-grid" id="foley-pad-grid"></div>
       </section>
     </section>

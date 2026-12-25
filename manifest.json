@@ -1,0 +1,22 @@
+{
+  "name": "盲聽擬音劇場｜Foley Mystery",
+  "short_name": "盲聽擬音劇場",
+  "description": "靈感源自 foleykit 的純程式即時運算擬音盲猜遊戲：零 MP3 離線運作，班級團康與聚會破冰神器！",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#14131B",
+  "theme_color": "#14131B",
+  "lang": "zh-Hant-TW",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>盲聽擬音劇場｜Foley Mystery — 純程式運算聲音猜謎遊戲</title>
+  <meta name="description" content="靈感源自 foleykit 的純程式即時運算擬音盲猜遊戲：免 MP3、零版權、離線接藍牙喇叭即可玩！含 18 道盲聽劇本、擬音導演自編出題台與 16 鍵現場配音墊。" />
+  <meta name="theme-color" content="#14131B" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 頂部錄音室導覽列 -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icons/icon-192.png" alt="盲聽擬音劇場圖示" class="brand-icon" />
+        <div class="brand-text">
+          <h1>盲聽擬音劇場｜Foley Mystery</h1>
+          <p class="brand-sub">純程式碼即時「算」出擬音・零 MP3 離線運作・越猜錯越爆笑！</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="score-pill" id="header-score-pill">🏆 0 分・🔥 0 連勝</div>
+        <button type="button" class="btn btn-sm" id="btn-stop-all" aria-label="全部靜音">⏹️ <span class="hide-sm">全部靜音</span></button>
+      </div>
+    </header>
+
+    <!-- 三大遊戲模式分頁 -->
+    <nav class="mode-tabs" role="tablist" aria-label="遊戲模式切換">
+      <button type="button" class="mode-tab active" data-tab="guess" role="tab" aria-selected="true">
+        <span>🕵️</span><span>盲聽猜劇情</span>
+      </button>
+      <button type="button" class="mode-tab" data-tab="director" role="tab" aria-selected="false">
+        <span>🎬</span><span>擬音導演台</span>
+      </button>
+      <button type="button" class="mode-tab" data-tab="pads" role="tab" aria-selected="false">
+        <span>🎹</span><span>16鍵擬音墊</span>
+      </button>
+    </nav>
+
+    <!-- =====================================================
+         TAB 1: 盲聽猜劇情 (核心玩法：四選一 / 主持人盲猜)
+         ===================================================== -->
+    <main id="panel-guess" class="panel active" role="tabpanel">
+      <section class="card">
+        <div class="ribbon-row">
+          <div class="pill-group" id="category-pills"></div>
+          <div class="style-switch" role="group" aria-label="猜題模式切換">
+            <button type="button" class="style-opt active" data-play-style="quiz">🎯 四選一搶答</button>
+            <button type="button" class="style-opt" data-play-style="host">🎙️ 主持人盲猜</button>
+          </div>
+        </div>
+
+        <!-- ON AIR 盲聽聲波舞台 -->
+        <div class="stage-box">
+          <div class="stage-top">
+            <div>
+              <span id="stage-counter" style="font-size:0.8rem;font-weight:800;color:var(--amber);">第 1 / 18 題・⭐ 入門</span>
+              <h2 id="stage-title" style="margin:3px 0 0;font-size:1.18rem;">盲聽劇本 #1（聆聽中…猜猜發生什麼事！）</h2>
+            </div>
+            <div class="on-air-badge" id="on-air-badge">
+              <span class="on-air-dot"></span>
+              <span id="on-air-text">STANDBY 待命</span>
+            </div>
+          </div>
+
+          <div class="wave-wrap">
+            <canvas id="wave-canvas" aria-label="即時程式合成聲波波形"></canvas>
+          </div>
+
+          <div class="stage-controls">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-amber" id="btn-play-scene">▶️ 播放盲聽劇本</button>
+              <button type="button" class="btn btn-sm" id="btn-stop-scene">⏹️ 停止</button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="btn-random-scene">🔀 隨機抽題</button>
+              <button type="button" class="btn btn-teal btn-sm" id="btn-next-scene">⏭️ 下一題</button>
+            </div>
+          </div>
+
+          <!-- 逐軌聲音線索區（猜錯時點任一顆單獨重播拆解！） -->
+          <div class="clue-strip" id="clue-strip"></div>
+        </div>
+
+        <!-- 猜錯爆笑吐槽 / 破關揭曉區塊 -->
+        <div id="feedback-box" class="feedback-box" hidden></div>
+
+        <!-- 模式 A：四選一搶答 -->
+        <div id="quiz-area">
+          <div class="choice-grid" id="choice-grid"></div>
+        </div>
+
+        <!-- 模式 B：主持人盲猜（隱藏選項，自由腦洞大開） -->
+        <div id="host-area" class="host-curtain" hidden>
+          <div style="font-size:1.6rem;margin-bottom:6px;">🕶️</div>
+          <div id="host-prompt-text" style="font-size:1rem;font-weight:900;margin-bottom:6px;">
+            答案已鎖在黑幕後面！先播聲音讓大家自由喊出「剛才發生什麼事？」
+          </div>
+          <p class="card-sub" style="margin-bottom:14px;">
+            猜不出來沒關係！可以點上方「🔊 線索 #1 / #2 / #3」逐段重播討論，越歪樓越爆笑！
+          </p>
+          <button type="button" class="btn btn-amber" id="btn-host-reveal">🎬 揭曉爆笑謎底＆拆解聲軌</button>
+        </div>
+
+        <!-- 班級／聚會三組快速搶答計分條 -->
+        <div class="scoreboard-bar" id="scoreboard-bar" aria-label="分組搶答計分板"></div>
+      </section>
+    </main>
+
+    <!-- =====================================================
+         TAB 2: 擬音導演台 (自編聲音時間軸出題考大家)
+         ===================================================== -->
+    <section id="panel-director" class="panel" role="tabpanel">
+      <div class="director-layout">
+        <!-- 左：挑選 16 種程式擬音加入時間軸 -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>🎬 挑選程式擬音加入劇本</h2>
+              <p class="card-sub">點一下立刻試聽並加入右側時間軸（最多串接 6 段聲音！）</p>
+            </div>
+          </div>
+          <div class="mini-sound-grid" id="director-sound-palette"></div>
+        </section>
+
+        <!-- 右：編排時間軸、寫謎底、一鍵進入盲聽出題 -->
+        <aside class="card">
+          <div class="card-head">
+            <div>
+              <h2>🎞️ 我的聲音劇本時間軸</h2>
+              <p class="card-sub">排好順序寫下謎底，就能拿給朋友或全班盲聽猜！</p>
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-dir-clear">🗑️ 清空</button>
+          </div>
+
+          <div class="field">
+            <label for="dir-bg-select">🌧️ 背景環境音（全程鋪底）</label>
+            <select id="dir-bg-select">
+              <option value="none">無背景音（安靜空間）</option>
+              <option value="rain">🌧️ 細雨滴答鋪底</option>
+              <option value="wind">🌬️ 強風呼嘯鋪底</option>
+              <option value="thunder">⛈️ 暴雨轟雷鋪底</option>
+            </select>
+          </div>
+
+          <div class="timeline-list" id="director-timeline"></div>
+
+          <div class="field">
+            <label for="dir-answer-input">🤫 設定好你的神祕謎底（盲聽時會藏起來！）</label>
+            <input type="text" id="dir-answer-input" maxlength="80" placeholder="例如：體育老師偷吃點心結果湯匙掉地上被發現！" />
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" id="btn-dir-preview">▶️ 試聽導演版</button>
+            <button type="button" class="btn btn-amber btn-sm" id="btn-dir-blind-play">🕶️ 鎖定謎底盲聽出題</button>
+            <button type="button" class="btn btn-teal btn-sm" id="btn-dir-save">💾 存進我的題庫</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         TAB 3: 16 鍵即時運算擬音墊 (現場配音／說故事神器)
+         ===================================================== -->
+    <section id="panel-pads" class="panel" role="tabpanel">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>🎹 16 鍵即時運算 Foley 擬音台</h2>
+            <p class="card-sub">全部由數學波形與物理模型即時合成，調整下方「空間回音」與「材質硬度」聽聽看變化！</p>
+          </div>
+        </div>
+
+        <div class="wave-wrap" style="height:82px;margin-bottom:12px;">
+          <canvas id="pad-wave-canvas" aria-label="擬音台即時聲波"></canvas>
+        </div>
+
+        <div class="dsp-sliders">
+          <div class="dsp-box">
+            <div style="display:flex;justify-content:space-between;font-size:0.84rem;font-weight:800;">
+              <span>🏟️ 空間殘響（小房間 ↔ 體育館回音）</span>
+              <span id="val-reverb" style="color:var(--amber);font-family:var(--font-num);">24%</span>
+            </div>
+            <input type="range" id="slider-reverb" min="0" max="75" value="24" />
+          </div>
+          <div class="dsp-box">
+            <div style="display:flex;justify-content:space-between;font-size:0.84rem;font-weight:800;">
+              <span>🎚️ 材質硬度／音高（低沉軟 ↔ 清脆硬）</span>
+              <span id="val-pitch" style="color:var(--teal);font-family:var(--font-num);">1.00x</span>
+            </div>
+            <input type="range" id="slider-pitch" min="72" max="135" value="100" />
+          </div>
+        </div>
+
+        <div class="pad-grid" id="foley-pad-grid"></div>
+      </section>
+    </section>
+  </div>
+
+  <!-- 導演台專用「🕶️ 盲聽出題黑幕彈窗」 -->
+  <div class="modal-backdrop" id="blind-modal" role="dialog" aria-modal="true" aria-labelledby="blind-modal-title">
+    <div class="modal-card">
+      <div class="on-air-badge live" style="margin-bottom:10px;">
+        <span class="on-air-dot"></span>
+        <span>ON AIR 盲聽出題中</span>
+      </div>
+      <h3 id="blind-modal-title" style="margin:0 0 8px;font-size:1.3rem;">👂 大家豎起耳朵猜猜發生什麼事！</h3>
+      <p class="card-sub" style="margin-bottom:16px;">答案與聲軌已完全隱藏，聽完讓大家自由搶答！</p>
+
+      <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+        <button type="button" class="btn btn-amber" id="btn-modal-play">▶️ 播放神祕音效</button>
+        <button type="button" class="btn btn-teal" id="btn-modal-reveal">🎬 揭曉謎底！</button>
+      </div>
+
+      <div id="modal-reveal-box" class="feedback-box reveal" hidden style="text-align:left;"></div>
+
+      <button type="button" class="btn btn-sm" id="btn-modal-close">✕ 返回導演台</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
